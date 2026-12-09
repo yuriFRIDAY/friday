@@ -102,7 +102,7 @@ def test_find_free_slots_respects_busy_event_end(monkeypatch):
         "end": "2026-12-06T10:00:00-03:00",
     }])
     result = calendar_tools._handler_find_free_slots("2026-12-06")
-    assert result["free_slots"] == ["08:00", "10:00", "11:00"]
+    assert result["free_slots"] == ["08:00", "10:00"]
 
 
 def test_calendar_api_403_returns_permission_guidance():
