@@ -1,5 +1,6 @@
 """Testes mínimos para proteger os fixes recentes."""
 import os
+import json
 
 # Env mínimo ANTES de importar o app
 os.environ.setdefault("GROQ_API_KEY", "test-key-for-ci")
@@ -97,7 +98,7 @@ def test_audit_tool_redacts_arguments_and_error_text(tmp_path, monkeypatch):
 
 def test_chat_stores_critical_tool_as_pending_confirmation(monkeypatch):
     from types import SimpleNamespace
-    from core.ai_provider import FridayAIProvider
+    import core.ai_provider as ai_provider
 
     session = SimpleNamespace(role="owner", pending_action=None)
     class FakeProvider:
@@ -112,9 +113,10 @@ def test_chat_stores_critical_tool_as_pending_confirmation(monkeypatch):
                 },
             }}
 
-    monkeypatch.setattr(FridayAIProvider, "__new__", lambda cls: FakeProvider())
+    monkeypatch.setattr(ai_provider, "FridayAIProvider", lambda: FakeProvider())
     monkeypatch.setattr(friday_main.SESSION_STORE, "get", lambda token: session)
     monkeypatch.setattr(friday_main, "_check_chat_rate", lambda token: True)
+    monkeypatch.setattr(friday_main, "_db_get_history", lambda token: [])
     monkeypatch.setattr(friday_main, "_db_get_history", lambda token: [])
     monkeypatch.setattr(friday_main, "_db_get_recent_memories", lambda: [])
     monkeypatch.setattr(friday_main, "_db_save_message", lambda *args: None)
@@ -152,6 +154,7 @@ def test_chat_confirmation_executes_only_after_explicit_confirmation(monkeypatch
 
     monkeypatch.setattr(friday_main.SESSION_STORE, "get", lambda token: session)
     monkeypatch.setattr(friday_main, "_check_chat_rate", lambda token: True)
+    monkeypatch.setattr(friday_main, "_db_get_history", lambda token: [])
     monkeypatch.setattr(friday_main, "execute_tool", fake_execute)
     monkeypatch.setattr(friday_main, "_db_save_message", lambda *args: None)
     monkeypatch.setattr(friday_main, "_audit_tool", lambda *args: None)
@@ -178,6 +181,7 @@ def test_chat_cancels_pending_tool_without_executing(monkeypatch):
     })
     monkeypatch.setattr(friday_main.SESSION_STORE, "get", lambda token: session)
     monkeypatch.setattr(friday_main, "_check_chat_rate", lambda token: True)
+    monkeypatch.setattr(friday_main, "_db_get_history", lambda token: [])
     monkeypatch.setattr(friday_main, "execute_tool", lambda *args, **kwargs: pytest.fail("Ação cancelada não deve executar"))
     monkeypatch.setattr(friday_main, "_db_save_message", lambda *args: None)
 

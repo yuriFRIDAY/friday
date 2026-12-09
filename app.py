@@ -820,8 +820,8 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
             _db_save_message(friday_session, "user", data.command)
         _db_save_message(friday_session, "assistant", message)
         def stream():
-            yield f"data: {json.dumps({'text': message}, ensure_ascii=False)}\\n\\n"
-            yield f"data: {json.dumps({'done': True})}\\n\\n"
+            yield f"data: {json.dumps({'text': message}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'done': True})}\n\n"
         return StreamingResponse(
             stream(), media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -987,8 +987,8 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
                                 prompt = f"Confirmação necessária: {description}. Digite CONFIRMAR para executar ou CANCELAR para desistir."
                                 _db_save_message(friday_session, "user", user_content)
                                 _db_save_message(friday_session, "assistant", prompt)
-                                yield f"data: {json.dumps({'text': prompt}, ensure_ascii=False)}\\n\\n"
-                                yield f"data: {json.dumps({'done': True})}\\n\\n"
+                                yield f"data: {json.dumps({'text': prompt}, ensure_ascii=False)}\n\n"
+                                yield f"data: {json.dumps({'done': True})}\n\n"
                                 return
                             _audit_tool(tc_data["name"], args, False, err_msg)
                             tool_content = f"ERRO NA FERRAMENTA: {err_msg}. Explique isso ao Chefe de forma natural e sugira uma solução se possível."
