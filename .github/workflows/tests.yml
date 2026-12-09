@@ -28,6 +28,30 @@ jobs:
         run: docker compose -f docker-compose.yml config --quiet
       - name: Validate frontend JavaScript
         run: node --check app.js && node --check reactor.js && node --check project-manager.js
+      - name: Build Docker image
+        run: docker build --file dockerfile --tag friday-ci .
+      - name: Smoke test Docker image
+        env:
+          FRIDAY_PASSWORD: ci-friday-password
+          GROQ_API_KEY: test-key-for-ci
+          DATA_DIR: /tmp/friday-docker-ci
+        run: |
+          docker run -d --name friday-ci -p 10000:10000 \
+            -e FRIDAY_PASSWORD="$FRIDAY_PASSWORD" \
+            -e GROQ_API_KEY="$GROQ_API_KEY" \
+            -e DATA_DIR="$DATA_DIR" friday-ci
+          cleanup() { docker rm -f friday-ci >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            status=$(curl -sS -o /tmp/friday-health.json -w "%{http_code}" http://127.0.0.1:10000/health || true)
+            if [ "$status" = "200" ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/friday-health.json || true
+          docker logs friday-ci
+          exit 1
       - name: Run test suite
         env:
           GROQ_API_KEY: test-key-for-ci
