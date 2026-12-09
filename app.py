@@ -41,6 +41,7 @@ from core.friday_tools import (
 )
 import core.work_mode as work_mode
 from core.database import DATABASE_URL, DB_PATH, get_db
+from core.friday_tools.utils import _get_tz
 from core.project_manager import ProjectManager, ProjectManagerError
 from core.project_intelligence import ProjectIntelligence
 
@@ -431,8 +432,15 @@ def _calendar_events_query(access_token, time_min=None, time_max=None, max_resul
     return events[:max_results]
 
 def _calendar_today_events(access_token):
-    now = time.localtime()
-    return _calendar_events_query(access_token, time.strftime("%Y-%m-%dT00:00:00", now) + "Z", time.strftime("%Y-%m-%dT23:59:59", now) + "Z", 20)
+    now = datetime.now(_get_tz())
+    start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    end_of_day = start_of_day + timedelta(days=1)
+    return _calendar_events_query(
+        access_token,
+        time_min=start_of_day.isoformat(),
+        time_max=end_of_day.isoformat(),
+        max_results=20,
+    )
 
 def _calendar_create_event(access_token, payload):
     req = URLRequest("https://www.googleapis.com/calendar/v3/calendars/primary/events", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "Authorization": "Bearer " + access_token}, method="POST")

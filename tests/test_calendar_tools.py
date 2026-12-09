@@ -105,6 +105,19 @@ def test_find_free_slots_respects_busy_event_end(monkeypatch):
     assert result["free_slots"] == ["08:00", "10:00"]
 
 
+def test_calendar_today_events_uses_brasilia_timezone(monkeypatch):
+    captured = {}
+    def query(token, time_min=None, time_max=None, max_results=10):
+        captured.update(time_min=time_min, time_max=time_max, max_results=max_results)
+        return []
+
+    monkeypatch.setattr(friday_app, "_calendar_events_query", query)
+    assert friday_app._calendar_today_events("test-token") == []
+    assert captured["time_min"].endswith("-03:00")
+    assert captured["time_max"].endswith("-03:00")
+    assert captured["max_results"] == 20
+
+
 def test_calendar_api_403_returns_permission_guidance():
     error = HTTPError(
         "https://www.googleapis.com/calendar/v3/calendars/primary/events",

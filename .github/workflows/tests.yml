@@ -21,6 +21,11 @@ jobs:
           pip install -r requirements.txt
       - name: Compile Python modules
         run: python -m compileall -q app.py core tests
+      - name: Validate Docker Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci-db-password
+          FRIDAY_PASSWORD: ci-friday-password
+        run: docker compose -f docker-compose.yml config --quiet
       - name: Run test suite
         env:
           GROQ_API_KEY: test-key-for-ci

@@ -55,7 +55,7 @@ Thumbs.db
 *.db
 *.sqlite
 *.sqlite3
-.friday_oauth_states.json
+.friday_oauth_states.json*
 .friday_google_tokens.json
 .friday_work_tokens.json
 backups/
