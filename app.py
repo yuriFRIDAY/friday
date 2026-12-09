@@ -1092,8 +1092,17 @@ async def pm_update_project(project_id: int, data: ProjectUpdate, friday_session
         return _pm_error(exc)
 
 @app.delete("/api/projects/{project_id}")
-async def pm_delete_project(project_id: int, friday_session: Optional[str] = Cookie(None)):
+async def pm_delete_project(
+    project_id: int,
+    confirm: bool = False,
+    friday_session: Optional[str] = Cookie(None),
+):
     _require_project_permission(friday_session, "manage_projects")
+    if not confirm:
+        raise HTTPException(
+            409,
+            "Exclusão permanente exige confirmação explícita. Para preservar os dados, arquive o projeto; para excluir definitivamente, envie confirm=true.",
+        )
     if not project_manager.delete_project(project_id):
         raise HTTPException(404, "Projeto não encontrado.")
     return {"ok": True}

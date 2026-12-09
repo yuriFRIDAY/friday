@@ -25,6 +25,31 @@ def test_project_intelligence_endpoint_rejects_guest_role(monkeypatch):
     assert exc.value.status_code == 403
 
 
+def test_project_delete_requires_explicit_confirmation(monkeypatch):
+    monkeypatch.setattr(friday_app.SESSION_STORE, "get", lambda token: {"role": "owner"})
+    monkeypatch.setattr(
+        friday_app.project_manager,
+        "delete_project",
+        lambda project_id: pytest.fail("Permanent delete must not run without confirm=true"),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(friday_app.pm_delete_project(7, confirm=False, friday_session="owner-session"))
+
+    assert exc.value.status_code == 409
+
+
+def test_project_delete_runs_only_after_explicit_confirmation(monkeypatch):
+    monkeypatch.setattr(friday_app.SESSION_STORE, "get", lambda token: {"role": "owner"})
+    deleted = []
+    monkeypatch.setattr(friday_app.project_manager, "delete_project", lambda project_id: deleted.append(project_id) or True)
+
+    result = asyncio.run(friday_app.pm_delete_project(7, confirm=True, friday_session="owner-session"))
+
+    assert result == {"ok": True}
+    assert deleted == [7]
+
+
 def test_project_intelligence_endpoint_returns_read_only_report(monkeypatch):
     expected = {
         "summary": {"active_projects": 1},
