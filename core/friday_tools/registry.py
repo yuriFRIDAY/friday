@@ -58,7 +58,14 @@ def _handler_get_crypto_price(coin="bitcoin"):
 def _handler_open_eye_of_god(**kwargs):
     return {"action": "open_eye_of_god", "status": "ativando"}
 
-REQUIRES_CONFIRMATION = {"send_email", "reply_to_email", "delete_calendar_event"}
+REQUIRES_CONFIRMATION = {
+    "send_email",
+    "reply_to_email",
+    "delete_calendar_event",
+    "create_calendar_event",
+    "update_calendar_event",
+    "delete_memory",
+}
 
 TOOL_REGISTRY = {
     "get_current_time": {"description": "Retorna data e hora.", "handler": _handler_get_current_time, "parameters": {"type": "object", "properties": {}}},
@@ -97,7 +104,7 @@ TOOL_REGISTRY = {
 def public_tool_specs():
     return {name: {k: v for k, v in spec.items() if k != "handler"} for name, spec in TOOL_REGISTRY.items()}
 
-def execute_tool(tool_name, arguments, user_role="owner", session=None, confirmed=False):
+def execute_tool(tool_name, arguments, user_role="guest", session=None, confirmed=False):
     tool = TOOL_REGISTRY.get(tool_name)
     if not tool:
         return {"ok": False, "error": "Ferramenta não encontrada."}

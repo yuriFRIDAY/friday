@@ -54,6 +54,21 @@ def test_dependency_rejects_cycles_and_cross_project_links(manager):
         manager.add_dependency(a["id"], foreign["id"])
 
 
+def test_archiving_preserves_project_and_tasks_and_can_be_reversed(manager):
+    project = manager.create_project("Projeto preservado")
+    task = manager.create_task(project["id"], "Tarefa preservada")
+
+    archived = manager.update_project(project["id"], status="archived")
+    assert archived["status"] == "archived"
+    assert manager.list_projects() == []
+    assert manager.list_projects(include_archived=True)[0]["id"] == project["id"]
+    assert manager.get_task(task["id"])["title"] == "Tarefa preservada"
+
+    restored = manager.update_project(project["id"], status="active")
+    assert restored["status"] == "active"
+    assert manager.list_projects()[0]["id"] == project["id"]
+
+
 def test_project_delete_cascades_tasks(manager):
     project = manager.create_project("Projeto")
     task = manager.create_task(project["id"], "Tarefa")

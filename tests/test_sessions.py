@@ -34,6 +34,15 @@ class SessionStoreTests(unittest.TestCase):
 
         self.assertIsNotNone(self.store.get(token))
         self.assertEqual(self.store.get(token).token, token)
+        self.assertEqual(self.store.get(token).role, "guest")
+
+    def test_session_role_is_explicit_and_preserved(self):
+        token = self.store.create(role="owner")
+        self.assertEqual(self.store.get(token).role, "owner")
+
+    def test_invalid_session_role_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.store.create(role="administrator")
 
     def test_expired_session_is_invalidated(self):
         token = self.store.create()

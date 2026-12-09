@@ -6,9 +6,10 @@ import time
 class Session:
     """Representa uma sessão autenticada da FRIDAY."""
 
-    def __init__(self, token, expires_at):
+    def __init__(self, token, expires_at, role="guest"):
         self.token = token
         self.expires_at = expires_at
+        self.role = role
         self.history = []
         self.pending_action = None
 
@@ -60,8 +61,11 @@ class SessionStore:
 
         return len(expired_tokens)
 
-    def create(self):
-        """Cria uma sessão com token aleatório e prazo de expiração."""
+    def create(self, role="guest"):
+        """Cria uma sessão com token aleatório, papel explícito e expiração."""
+
+        if role not in {"guest", "user", "owner", "system"}:
+            raise ValueError("Papel de sessão inválido")
 
         # Evita acumular sessões abandonadas na memória.
         self.cleanup_expired()
@@ -81,6 +85,7 @@ class SessionStore:
         self._sessions[token] = Session(
             token=token,
             expires_at=self._clock() + self.ttl_seconds,
+            role=role,
         )
 
         return token

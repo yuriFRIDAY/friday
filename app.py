@@ -41,10 +41,13 @@ from core.friday_tools import (
 )
 import core.work_mode as work_mode
 from core.database import DATABASE_URL, DB_PATH, get_db
+from core.friday_tools.utils import _get_tz
 from core.project_manager import ProjectManager, ProjectManagerError
 from core.project_intelligence import ProjectIntelligence
+from core.permissions import PermissionManager
 
 project_manager = ProjectManager()
+project_permissions = PermissionManager()
 
 logger = logging.getLogger("friday.main")
 if not logger.handlers:
@@ -202,13 +205,34 @@ def _prune_old_data():
 def _audit_tool(tool_name, args, ok, error=None):
     try:
         conn = get_db(); cur = conn.cursor()
-        summary = json.dumps({k: str(v)[:100] for k, v in (args or {}).items()}, ensure_ascii=False)[:500]
+        # Tool arguments and error messages can contain private user data.
+        # Keep only non-sensitive operational metadata in the audit table.
+        summary = json.dumps({"arguments_redacted": True, "argument_count": len(args or {})})
+        safe_error = "tool_failed" if error else None
         if DATABASE_URL:
-            cur.execute("INSERT INTO tool_audit (tool, args_summary, ok, error) VALUES (%s, %s, %s, %s)", (tool_name, summary, bool(ok), (error or "")[:500] or None))
+            cur.execute("INSERT INTO tool_audit (tool, args_summary, ok, error) VALUES (%s, %s, %s, %s)", (tool_name, summary, bool(ok), safe_error))
         else:
-            cur.execute("INSERT INTO tool_audit (tool, args_summary, ok, error) VALUES (?, ?, ?, ?)", (tool_name, summary, 1 if ok else 0, (error or "")[:500] or None))
+            cur.execute("INSERT INTO tool_audit (tool, args_summary, ok, error) VALUES (?, ?, ?, ?)", (tool_name, summary, 1 if ok else 0, safe_error))
         conn.commit(); cur.close(); conn.close()
     except Exception: pass
+
+def _describe_tool_action(tool_name, args):
+    args = args or {}
+    if tool_name == "send_email":
+        preview = str(args.get("body", ""))[:240]
+        return f"Enviar e-mail para {args.get('to_email', 'destinatário não informado')}, assunto '{args.get('subject', '')}'" + (f". Prévia: {preview}" if preview else "")
+    if tool_name == "reply_to_email":
+        return f"Responder e-mail para {args.get('to_email', 'destinatário não informado')}, assunto '{args.get('subject', '')}'"
+    if tool_name == "create_calendar_event":
+        return f"Criar evento '{args.get('summary', 'sem título')}' em {args.get('start_natural', 'data não informada')}"
+    if tool_name == "update_calendar_event":
+        return f"Atualizar evento {args.get('event_id', 'sem ID')} na agenda"
+    if tool_name == "delete_calendar_event":
+        return f"Excluir evento {args.get('event_id', 'sem ID')} da agenda"
+    if tool_name == "delete_memory":
+        return f"Excluir a memória identificada por '{args.get('key', '')}'"
+    return f"Executar a ação {tool_name}"
+
 
 def _schedule_prune():
     while True:
@@ -397,18 +421,28 @@ def _calendar_events_query(access_token, time_min=None, time_max=None, max_resul
             
         start_str = start_dict.get("dateTime") or start_dict.get("date") or ""
         
+        end_dict = item.get("end") or {}
+        end_str = end_dict.get("dateTime") or end_dict.get("date") or ""
         events.append({
-            "id": item.get("id", ""), 
-            "summary": summary, 
-            "start": start_str, 
+            "id": item.get("id", ""),
+            "summary": summary,
+            "start": start_str,
+            "end": end_str,
             "hangoutLink": item.get("hangoutLink", "")
         })
         
     return events[:max_results]
 
 def _calendar_today_events(access_token):
-    now = time.localtime()
-    return _calendar_events_query(access_token, time.strftime("%Y-%m-%dT00:00:00", now) + "Z", time.strftime("%Y-%m-%dT23:59:59", now) + "Z", 20)
+    now = datetime.now(_get_tz())
+    start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    end_of_day = start_of_day + timedelta(days=1)
+    return _calendar_events_query(
+        access_token,
+        time_min=start_of_day.isoformat(),
+        time_max=end_of_day.isoformat(),
+        max_results=20,
+    )
 
 def _calendar_create_event(access_token, payload):
     req = URLRequest("https://www.googleapis.com/calendar/v3/calendars/primary/events", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "Authorization": "Bearer " + access_token}, method="POST")
@@ -523,6 +557,11 @@ async def serve_css():
 @app.get("/app.js")
 async def serve_app_js():
     try: return FileResponse(os.path.join(BASE_DIR, "app.js"), media_type="application/javascript")
+    except Exception: return Response(status_code=404)
+
+@app.get("/project-manager.js")
+async def serve_project_manager_js():
+    try: return FileResponse(os.path.join(BASE_DIR, "project-manager.js"), media_type="application/javascript")
     except Exception: return Response(status_code=404)
 
 @app.get("/reactor.js")
@@ -668,7 +707,9 @@ async def login(data: LoginData, response: Response, request: Request):
     try:
         client_ip = request.client.host if request.client else "0.0.0.0"
         if not auth.authenticate(data.password, client_key=client_ip): raise HTTPException(401, "Senha incorreta.")
-        token = SESSION_STORE.create()
+        # The current password-based login authenticates the FRIDAY owner.
+        # Store that role explicitly; tool execution must never infer it.
+        token = SESSION_STORE.create(role="owner")
         secure_cookie = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
         response.set_cookie(key="friday_session", value=token, httponly=True, secure=secure_cookie, samesite="lax", max_age=1800, path="/")
         return {"ok": True}
@@ -772,7 +813,9 @@ async def calendar_events(range: str = "upcoming", friday_session: Optional[str]
 
 @app.post("/chat")
 async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    session = SESSION_STORE.get(friday_session)
+    if not session:
+        raise HTTPException(401)
 
     if not _check_chat_rate(friday_session):
         raise HTTPException(429, "Muitas mensagens em pouco tempo. Aguarde um instante, chefe.")
@@ -781,7 +824,66 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
     if data.pdf and len(data.pdf) > MAX_PDF_BYTES: raise HTTPException(413, "PDF muito grande.")
 
     history = _db_get_history(friday_session)
-    session = SESSION_STORE.get(friday_session) or {}
+
+    normalized_command = friday._normalize(data.command or "")
+    confirm_commands = {"confirmar", "confirmo", "confirmar acao", "confirmo a acao", "sim confirmar", "pode executar"}
+    cancel_commands = {"cancelar", "cancelar acao", "cancelar operacao"}
+    pending = getattr(session, "pending_action", None)
+
+    def pending_response(message, save_user_command=True):
+        if save_user_command and data.command:
+            _db_save_message(friday_session, "user", data.command)
+        _db_save_message(friday_session, "assistant", message)
+        def stream():
+            yield f"data: {json.dumps({'text': message}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'done': True})}\n\n"
+        return StreamingResponse(
+            stream(), media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    if pending and isinstance(pending, dict):
+        created_at = pending.get("created_at", 0)
+        if not isinstance(created_at, (int, float)) or time.time() - created_at > 300:
+            session.pending_action = None
+            if normalized_command in confirm_commands or normalized_command in cancel_commands:
+                return pending_response("A confirmação expirou. Solicite novamente a ação para gerar uma nova confirmação.")
+            pending = None
+
+    if pending and isinstance(pending, dict):
+        if data.image or data.pdf:
+            return pending_response("Há uma ação aguardando confirmação. Envie apenas CONFIRMAR ou CANCELAR.", save_user_command=False)
+        if normalized_command in cancel_commands:
+            session.pending_action = None
+            return pending_response("Ação cancelada. Nenhuma alteração foi executada.")
+        if normalized_command in confirm_commands:
+            action = session.pending_action
+            session.pending_action = None
+            tool_name = action.get("tool_name", "")
+            tool_args = action.get("arguments") or {}
+            result = execute_tool(
+                tool_name, tool_args,
+                user_role=getattr(session, "role", "guest"),
+                session=session, confirmed=True,
+            )
+            if result.get("ok"):
+                tool_result = result.get("result")
+                _audit_tool(tool_name, tool_args, True, None)
+                _notify_tool(tool_name, tool_args, tool_result)
+                detail = tool_result.get("summary") if isinstance(tool_result, dict) else str(tool_result or "")
+                message = f"Confirmação recebida. {action.get('description', tool_name)} — executado com sucesso."
+                if detail:
+                    message += f" Resultado: {detail}"
+            else:
+                error = result.get("error", "Falha desconhecida")
+                _audit_tool(tool_name, tool_args, False, error)
+                message = f"Confirmação recebida, mas a ação não foi concluída: {error}"
+            return pending_response(message)
+        description = pending.get("description") or pending.get("tool_name", "ação pendente")
+        return pending_response(
+            f"Existe uma ação aguardando sua decisão: {description}. Envie CONFIRMAR para executar ou CANCELAR para desistir.",
+            save_user_command=False,
+        )
 
     def event_generator():
         try:
@@ -880,10 +982,29 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
                         yield f"data: {json.dumps({'tool': tc_data['name']})}\n\n"
                         last_emit_ts = time.time()
 
-                        exec_res = execute_tool(tc_data["name"], args, session=session, confirmed=False)
+                        exec_res = execute_tool(
+                            tc_data["name"], args,
+                            user_role=getattr(session, "role", "guest"),
+                            session=session, confirmed=False,
+                        )
 
                         if not exec_res.get("ok"):
                             err_msg = exec_res.get("error", "Erro desconhecido na ferramenta")
+                            if "confirmação explícita necessária" in err_msg.lower():
+                                description = _describe_tool_action(tc_data["name"], args)
+                                session.pending_action = {
+                                    "tool_name": tc_data["name"],
+                                    "arguments": args,
+                                    "created_at": time.time(),
+                                    "description": description,
+                                }
+                                _audit_tool(tc_data["name"], args, False, "confirmation_required")
+                                prompt = f"Confirmação necessária: {description}. Digite CONFIRMAR para executar ou CANCELAR para desistir."
+                                _db_save_message(friday_session, "user", user_content)
+                                _db_save_message(friday_session, "assistant", prompt)
+                                yield f"data: {json.dumps({'text': prompt}, ensure_ascii=False)}\n\n"
+                                yield f"data: {json.dumps({'done': True})}\n\n"
+                                return
                             _audit_tool(tc_data["name"], args, False, err_msg)
                             tool_content = f"ERRO NA FERRAMENTA: {err_msg}. Explique isso ao Chefe de forma natural e sugira uma solução se possível."
                         else:
@@ -938,14 +1059,24 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
 def _pm_error(exc):
     return JSONResponse(status_code=400, content={"error": str(exc)})
 
+
+def _require_project_permission(session_token, permission):
+    session = SESSION_STORE.get(session_token)
+    if not session:
+        raise HTTPException(401)
+    role = session.get("role", "guest") if isinstance(session, dict) else getattr(session, "role", "guest")
+    if not project_permissions.has_permission(role, permission):
+        raise HTTPException(403, "Permissão insuficiente para acessar o Project Manager.")
+    return session
+
 @app.get("/api/projects")
 async def pm_list_projects(friday_session: Optional[str] = Cookie(None), include_archived: bool = False):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "read_projects")
     return {"projects": project_manager.list_projects(include_archived=include_archived)}
 
 @app.post("/api/projects")
 async def pm_create_project(data: ProjectCreate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         return {"project": project_manager.create_project(data.name, data.description)}
     except ProjectManagerError as exc:
@@ -953,7 +1084,7 @@ async def pm_create_project(data: ProjectCreate, friday_session: Optional[str] =
 
 @app.patch("/api/projects/{project_id}")
 async def pm_update_project(project_id: int, data: ProjectUpdate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         changes = data.dict(exclude_unset=True, exclude_none=True)
         return {"project": project_manager.update_project(project_id, **changes)}
@@ -961,15 +1092,24 @@ async def pm_update_project(project_id: int, data: ProjectUpdate, friday_session
         return _pm_error(exc)
 
 @app.delete("/api/projects/{project_id}")
-async def pm_delete_project(project_id: int, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+async def pm_delete_project(
+    project_id: int,
+    confirm: bool = False,
+    friday_session: Optional[str] = Cookie(None),
+):
+    _require_project_permission(friday_session, "manage_projects")
+    if not confirm:
+        raise HTTPException(
+            409,
+            "Exclusão permanente exige confirmação explícita. Para preservar os dados, arquive o projeto; para excluir definitivamente, envie confirm=true.",
+        )
     if not project_manager.delete_project(project_id):
         raise HTTPException(404, "Projeto não encontrado.")
     return {"ok": True}
 
 @app.get("/api/projects/{project_id}/tasks")
 async def pm_list_tasks(project_id: int, status: Optional[str] = None, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "read_projects")
     try:
         return {"tasks": project_manager.list_tasks(project_id, status=status)}
     except ProjectManagerError as exc:
@@ -977,7 +1117,7 @@ async def pm_list_tasks(project_id: int, status: Optional[str] = None, friday_se
 
 @app.post("/api/projects/{project_id}/tasks")
 async def pm_create_task(project_id: int, data: TaskCreate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         task = project_manager.create_task(project_id, data.title, data.description, data.priority, data.due_date)
         return {"task": task}
@@ -986,7 +1126,7 @@ async def pm_create_task(project_id: int, data: TaskCreate, friday_session: Opti
 
 @app.patch("/api/tasks/{task_id}")
 async def pm_update_task(task_id: int, data: TaskUpdate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         changes = data.dict(exclude_unset=True, exclude_none=True)
         return {"task": project_manager.update_task(task_id, **changes)}
@@ -995,7 +1135,7 @@ async def pm_update_task(task_id: int, data: TaskUpdate, friday_session: Optiona
 
 @app.post("/api/tasks/{task_id}/dependencies")
 async def pm_add_dependency(task_id: int, data: DependencyCreate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         return {"task": project_manager.add_dependency(task_id, data.depends_on_task_id)}
     except ProjectManagerError as exc:
@@ -1003,14 +1143,13 @@ async def pm_add_dependency(task_id: int, data: DependencyCreate, friday_session
 
 @app.delete("/api/tasks/{task_id}/dependencies/{depends_on_task_id}")
 async def pm_remove_dependency(task_id: int, depends_on_task_id: int, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     return {"ok": project_manager.remove_dependency(task_id, depends_on_task_id)}
 
 
 @app.get("/api/project-intelligence")
 async def pm_project_intelligence(friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session):
-        raise HTTPException(401)
+    _require_project_permission(friday_session, "read_projects")
     try:
         return ProjectIntelligence(project_manager).analyze()
     except ProjectManagerError as exc:

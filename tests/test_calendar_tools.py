@@ -76,6 +76,54 @@ def test_calendar_list_does_not_turn_api_failure_into_empty_agenda(monkeypatch):
     assert "error" in result
 
 
+def test_calendar_event_query_includes_event_end(monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self):
+            return json.dumps({"items": [{
+                "id": "event-1", "summary": "Compromisso",
+                "start": {"dateTime": "2026-12-06T09:00:00-03:00"},
+                "end": {"dateTime": "2026-12-06T10:00:00-03:00"},
+            }]}).encode()
+
+    monkeypatch.setattr(friday_app, "urlopen", lambda *args, **kwargs: FakeResponse())
+    events = friday_app._calendar_events_query("test-token")
+
+    assert events[0]["start"] == "2026-12-06T09:00:00-03:00"
+    assert events[0]["end"] == "2026-12-06T10:00:00-03:00"
+
+
+def test_find_free_slots_respects_busy_event_end(monkeypatch):
+    configure_calendar(monkeypatch, events_query=lambda *args, **kwargs: [{
+        "start": "2026-12-06T09:00:00-03:00",
+        "end": "2026-12-06T10:00:00-03:00",
+    }])
+    result = calendar_tools._handler_find_free_slots("2026-12-06")
+    assert result["free_slots"] == ["08:00", "10:00", "11:00"]
+
+
+def test_calendar_today_events_uses_brasilia_timezone(monkeypatch):
+    captured = {}
+    def query(token, time_min=None, time_max=None, max_results=10):
+        captured.update(time_min=time_min, time_max=time_max, max_results=max_results)
+        return []
+
+    monkeypatch.setattr(friday_app, "_calendar_events_query", query)
+    assert friday_app._calendar_today_events("test-token") == []
+    assert captured["time_min"].endswith("-03:00")
+    assert captured["time_max"].endswith("-03:00")
+    assert captured["max_results"] == 20
+
+
+def test_find_free_slots_returns_three_suggestions_when_day_is_free(monkeypatch):
+    configure_calendar(monkeypatch, events_query=lambda *args, **kwargs: [])
+    result = calendar_tools._handler_find_free_slots("2026-12-06")
+    assert result["free_slots"] == ["08:00", "09:00", "10:00"]
+
+
 def test_calendar_api_403_returns_permission_guidance():
     error = HTTPError(
         "https://www.googleapis.com/calendar/v3/calendars/primary/events",
