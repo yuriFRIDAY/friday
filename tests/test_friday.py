@@ -117,7 +117,6 @@ def test_chat_stores_critical_tool_as_pending_confirmation(monkeypatch):
     monkeypatch.setattr(friday_main.SESSION_STORE, "get", lambda token: session)
     monkeypatch.setattr(friday_main, "_check_chat_rate", lambda token: True)
     monkeypatch.setattr(friday_main, "_db_get_history", lambda token: [])
-    monkeypatch.setattr(friday_main, "_db_get_history", lambda token: [])
     monkeypatch.setattr(friday_main, "_db_get_recent_memories", lambda: [])
     monkeypatch.setattr(friday_main, "_db_save_message", lambda *args: None)
     monkeypatch.setattr(friday_main, "_audit_tool", lambda *args: None)
@@ -129,7 +128,7 @@ def test_chat_stores_critical_tool_as_pending_confirmation(monkeypatch):
     )
 
     assert response.status_code == 200
-    assert "CONFIRMAÇÃO NECESSÁRIA" in response.text
+    assert "Confirmação necessária" in response.text
     assert session.pending_action["tool_name"] == "create_calendar_event"
     assert session.pending_action["arguments"]["summary"] == "Dia do Kauai"
 
