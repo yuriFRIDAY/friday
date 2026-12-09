@@ -48,6 +48,9 @@ def test_owner_has_explicit_critical_permission():
     ("send_email", {"to_email": "x@example.com", "subject": "s", "body": "b"}),
     ("reply_to_email", {"to_email": "x@example.com", "subject": "s", "body": "b"}),
     ("delete_calendar_event", {"event_id": "event-1"}),
+    ("create_calendar_event", {"summary": "Reunião", "start_natural": "amanhã às 10:00"}),
+    ("update_calendar_event", {"event_id": "event-1", "summary": "Novo título"}),
+    ("delete_memory", {"key": "endereço"}),
 ])
 def test_sensitive_tools_require_explicit_confirmation(tool_name, args):
     result = execute_tool(tool_name, args, user_role="owner", confirmed=False)

@@ -213,6 +213,24 @@ def _audit_tool(tool_name, args, ok, error=None):
         conn.commit(); cur.close(); conn.close()
     except Exception: pass
 
+def _describe_tool_action(tool_name, args):
+    args = args or {}
+    if tool_name == "send_email":
+        preview = str(args.get("body", ""))[:240]
+        return f"Enviar e-mail para {args.get('to_email', 'destinatário não informado')}, assunto '{args.get('subject', '')}'" + (f". Prévia: {preview}" if preview else "")
+    if tool_name == "reply_to_email":
+        return f"Responder e-mail para {args.get('to_email', 'destinatário não informado')}, assunto '{args.get('subject', '')}'"
+    if tool_name == "create_calendar_event":
+        return f"Criar evento '{args.get('summary', 'sem título')}' em {args.get('start_natural', 'data não informada')}"
+    if tool_name == "update_calendar_event":
+        return f"Atualizar evento {args.get('event_id', 'sem ID')} na agenda"
+    if tool_name == "delete_calendar_event":
+        return f"Excluir evento {args.get('event_id', 'sem ID')} da agenda"
+    if tool_name == "delete_memory":
+        return f"Excluir a memória identificada por '{args.get('key', '')}'"
+    return f"Executar a ação {tool_name}"
+
+
 def _schedule_prune():
     while True:
         time.sleep(6 * 60 * 60); _prune_old_data()
@@ -780,7 +798,9 @@ async def calendar_events(range: str = "upcoming", friday_session: Optional[str]
 
 @app.post("/chat")
 async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    session = SESSION_STORE.get(friday_session)
+    if not session:
+        raise HTTPException(401)
 
     if not _check_chat_rate(friday_session):
         raise HTTPException(429, "Muitas mensagens em pouco tempo. Aguarde um instante, chefe.")
@@ -789,7 +809,66 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
     if data.pdf and len(data.pdf) > MAX_PDF_BYTES: raise HTTPException(413, "PDF muito grande.")
 
     history = _db_get_history(friday_session)
-    session = SESSION_STORE.get(friday_session) or {}
+
+    normalized_command = friday._normalize(data.command or "")
+    confirm_commands = {"confirmar", "confirmo", "confirmar acao", "confirmo a acao", "sim confirmar", "pode executar"}
+    cancel_commands = {"cancelar", "cancelar acao", "cancelar operacao"}
+    pending = getattr(session, "pending_action", None)
+
+    def pending_response(message, save_user_command=True):
+        if save_user_command and data.command:
+            _db_save_message(friday_session, "user", data.command)
+        _db_save_message(friday_session, "assistant", message)
+        def stream():
+            yield f"data: {json.dumps({'text': message}, ensure_ascii=False)}\\n\\n"
+            yield f"data: {json.dumps({'done': True})}\\n\\n"
+        return StreamingResponse(
+            stream(), media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    if pending and isinstance(pending, dict):
+        created_at = pending.get("created_at", 0)
+        if not isinstance(created_at, (int, float)) or time.time() - created_at > 300:
+            session.pending_action = None
+            if normalized_command in confirm_commands or normalized_command in cancel_commands:
+                return pending_response("A confirmação expirou. Solicite novamente a ação para gerar uma nova confirmação.")
+            pending = None
+
+    if pending and isinstance(pending, dict):
+        if data.image or data.pdf:
+            return pending_response("Há uma ação aguardando confirmação. Envie apenas CONFIRMAR ou CANCELAR.", save_user_command=False)
+        if normalized_command in cancel_commands:
+            session.pending_action = None
+            return pending_response("Ação cancelada. Nenhuma alteração foi executada.")
+        if normalized_command in confirm_commands:
+            action = session.pending_action
+            session.pending_action = None
+            tool_name = action.get("tool_name", "")
+            tool_args = action.get("arguments") or {}
+            result = execute_tool(
+                tool_name, tool_args,
+                user_role=getattr(session, "role", "guest"),
+                session=session, confirmed=True,
+            )
+            if result.get("ok"):
+                tool_result = result.get("result")
+                _audit_tool(tool_name, tool_args, True, None)
+                _notify_tool(tool_name, tool_args, tool_result)
+                detail = tool_result.get("summary") if isinstance(tool_result, dict) else str(tool_result or "")
+                message = f"Confirmação recebida. {action.get('description', tool_name)} — executado com sucesso."
+                if detail:
+                    message += f" Resultado: {detail}"
+            else:
+                error = result.get("error", "Falha desconhecida")
+                _audit_tool(tool_name, tool_args, False, error)
+                message = f"Confirmação recebida, mas a ação não foi concluída: {error}"
+            return pending_response(message)
+        description = pending.get("description") or pending.get("tool_name", "ação pendente")
+        return pending_response(
+            f"Existe uma ação aguardando sua decisão: {description}. Envie CONFIRMAR para executar ou CANCELAR para desistir.",
+            save_user_command=False,
+        )
 
     def event_generator():
         try:
@@ -896,6 +975,21 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
 
                         if not exec_res.get("ok"):
                             err_msg = exec_res.get("error", "Erro desconhecido na ferramenta")
+                            if "confirmação explícita necessária" in err_msg.lower():
+                                description = _describe_tool_action(tc_data["name"], args)
+                                session.pending_action = {
+                                    "tool_name": tc_data["name"],
+                                    "arguments": args,
+                                    "created_at": time.time(),
+                                    "description": description,
+                                }
+                                _audit_tool(tc_data["name"], args, False, "confirmation_required")
+                                prompt = f"Confirmação necessária: {description}. Digite CONFIRMAR para executar ou CANCELAR para desistir."
+                                _db_save_message(friday_session, "user", user_content)
+                                _db_save_message(friday_session, "assistant", prompt)
+                                yield f"data: {json.dumps({'text': prompt}, ensure_ascii=False)}\\n\\n"
+                                yield f"data: {json.dumps({'done': True})}\\n\\n"
+                                return
                             _audit_tool(tc_data["name"], args, False, err_msg)
                             tool_content = f"ERRO NA FERRAMENTA: {err_msg}. Explique isso ao Chefe de forma natural e sugira uma solução se possível."
                         else:

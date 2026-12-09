@@ -95,6 +95,100 @@ def test_audit_tool_redacts_arguments_and_error_text(tmp_path, monkeypatch):
     assert row[1] == "tool_failed"
 
 
+def test_chat_stores_critical_tool_as_pending_confirmation(monkeypatch):
+    from types import SimpleNamespace
+    from core.ai_provider import FridayAIProvider
+
+    session = SimpleNamespace(role="owner", pending_action=None)
+    class FakeProvider:
+        def available(self):
+            return True
+        def chat_with_full_history_stream(self, *args, **kwargs):
+            yield {"tool_call_chunk": {
+                "index": 0, "id": "tool-call-1",
+                "function": {
+                    "name": "create_calendar_event",
+                    "arguments": json.dumps({"summary": "Dia do Kauai", "start_natural": "06/12/2026 às 09:00"}),
+                },
+            }}
+
+    monkeypatch.setattr(FridayAIProvider, "__new__", lambda cls: FakeProvider())
+    monkeypatch.setattr(friday_main.SESSION_STORE, "get", lambda token: session)
+    monkeypatch.setattr(friday_main, "_check_chat_rate", lambda token: True)
+    monkeypatch.setattr(friday_main, "_db_get_history", lambda token: [])
+    monkeypatch.setattr(friday_main, "_db_get_recent_memories", lambda: [])
+    monkeypatch.setattr(friday_main, "_db_save_message", lambda *args: None)
+    monkeypatch.setattr(friday_main, "_audit_tool", lambda *args: None)
+
+    client.cookies.clear()
+    response = client.post(
+        "/chat", json={"command": "Crie um evento Dia do Kauai"},
+        cookies={"friday_session": "valid-session"},
+    )
+
+    assert response.status_code == 200
+    assert "CONFIRMAÇÃO NECESSÁRIA" in response.text
+    assert session.pending_action["tool_name"] == "create_calendar_event"
+    assert session.pending_action["arguments"]["summary"] == "Dia do Kauai"
+
+
+def test_chat_confirmation_executes_only_after_explicit_confirmation(monkeypatch):
+    from types import SimpleNamespace
+    import time
+
+    session = SimpleNamespace(
+        role="owner",
+        pending_action={
+            "tool_name": "send_email",
+            "arguments": {"to_email": "destino@example.com", "subject": "Teste", "body": "Mensagem"},
+            "created_at": time.time(),
+            "description": "Enviar e-mail para destino@example.com",
+        },
+    )
+    calls = []
+    def fake_execute(tool_name, args, **kwargs):
+        calls.append((tool_name, args, kwargs))
+        return {"ok": True, "result": "E-mail enviado."}
+
+    monkeypatch.setattr(friday_main.SESSION_STORE, "get", lambda token: session)
+    monkeypatch.setattr(friday_main, "_check_chat_rate", lambda token: True)
+    monkeypatch.setattr(friday_main, "execute_tool", fake_execute)
+    monkeypatch.setattr(friday_main, "_db_save_message", lambda *args: None)
+    monkeypatch.setattr(friday_main, "_audit_tool", lambda *args: None)
+    monkeypatch.setattr(friday_main, "_notify_tool", lambda *args: None)
+
+    client.cookies.clear()
+    response = client.post("/chat", json={"command": "confirmar"}, cookies={"friday_session": "valid-session"})
+
+    assert response.status_code == 200
+    assert "executado com sucesso" in response.text
+    assert len(calls) == 1
+    assert calls[0][2]["confirmed"] is True
+    assert calls[0][2]["user_role"] == "owner"
+    assert session.pending_action is None
+
+
+def test_chat_cancels_pending_tool_without_executing(monkeypatch):
+    from types import SimpleNamespace
+    import time
+
+    session = SimpleNamespace(role="owner", pending_action={
+        "tool_name": "delete_calendar_event", "arguments": {"event_id": "event-1"},
+        "created_at": time.time(), "description": "Excluir evento event-1 da agenda",
+    })
+    monkeypatch.setattr(friday_main.SESSION_STORE, "get", lambda token: session)
+    monkeypatch.setattr(friday_main, "_check_chat_rate", lambda token: True)
+    monkeypatch.setattr(friday_main, "execute_tool", lambda *args, **kwargs: pytest.fail("Ação cancelada não deve executar"))
+    monkeypatch.setattr(friday_main, "_db_save_message", lambda *args: None)
+
+    client.cookies.clear()
+    response = client.post("/chat", json={"command": "cancelar"}, cookies={"friday_session": "valid-session"})
+
+    assert response.status_code == 200
+    assert "Ação cancelada" in response.text
+    assert session.pending_action is None
+
+
 def test_health_endpoint_structure():
     r = client.get("/health")
     assert r.status_code in (200, 503)

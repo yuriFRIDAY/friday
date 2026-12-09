@@ -58,7 +58,14 @@ def _handler_get_crypto_price(coin="bitcoin"):
 def _handler_open_eye_of_god(**kwargs):
     return {"action": "open_eye_of_god", "status": "ativando"}
 
-REQUIRES_CONFIRMATION = {"send_email", "reply_to_email", "delete_calendar_event"}
+REQUIRES_CONFIRMATION = {
+    "send_email",
+    "reply_to_email",
+    "delete_calendar_event",
+    "create_calendar_event",
+    "update_calendar_event",
+    "delete_memory",
+}
 
 TOOL_REGISTRY = {
     "get_current_time": {"description": "Retorna data e hora.", "handler": _handler_get_current_time, "parameters": {"type": "object", "properties": {}}},
