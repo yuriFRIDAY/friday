@@ -26,6 +26,8 @@ jobs:
           POSTGRES_PASSWORD: ci-db-password
           FRIDAY_PASSWORD: ci-friday-password
         run: docker compose -f docker-compose.yml config --quiet
+      - name: Validate frontend JavaScript
+        run: node --check app.js && node --check reactor.js && node --check project-manager.js
       - name: Run test suite
         env:
           GROQ_API_KEY: test-key-for-ci

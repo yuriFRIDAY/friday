@@ -192,6 +192,13 @@ def test_chat_cancels_pending_tool_without_executing(monkeypatch):
     assert session.pending_action is None
 
 
+def test_project_manager_asset_is_served():
+    response = client.get("/project-manager.js")
+    assert response.status_code == 200
+    assert "openProjectManagerBtn" in response.text
+    assert "pmArchiveProjectBtn" in response.text
+
+
 def test_health_endpoint_structure():
     r = client.get("/health")
     assert r.status_code in (200, 503)
