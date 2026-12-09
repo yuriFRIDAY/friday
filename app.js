@@ -590,7 +590,7 @@ window.loadCalendarEvents = async function(range = "upcoming") {
   try {
     const response = await fetch(`/calendar/events?range=${range}`, { credentials: "same-origin", cache: "no-store" });
     const data = await response.json();
-    if (!response.ok) { container.innerHTML = `<p class="awareness-note" style="color: var(--red);">${data.error || data.detail || "Erro."}</p>`; return; }
+    if (!response.ok) { const errorMessage = document.createElement("p"); errorMessage.className = "awareness-note"; errorMessage.style.color = "var(--red)"; errorMessage.textContent = data.error || data.detail || "Erro."; container.replaceChildren(errorMessage); return; }
     if (!data.events || data.events.length === 0) { container.innerHTML = `<p class="awareness-note">Nenhum compromisso ${range === "today" ? "hoje" : "nos próximos dias"}.</p>`; return; }
     container.replaceChildren();
     data.events.forEach(evt => {
@@ -901,7 +901,7 @@ async function sendCommandToFriday(command, isInitial = false) {
         try { reader.cancel(); } catch(e) {}
         window.setStatus("Conexão lenta — cancelando.");
         botMsgEl.classList.remove('typing');
-        if (!fullReplyText.trim()) botSpan.innerHTML = "[ERRO] Conexão perdida com o servidor.";
+        if (!fullReplyText.trim()) botSpan.textContent = "[ERRO] Conexão perdida com o servidor.";
       }
     }, 5000);
 
@@ -968,9 +968,9 @@ async function sendCommandToFriday(command, isInitial = false) {
     stopStatusPolling();
 
     if (botError) {
-      botSpan.innerHTML = "[ERRO] " + botError;
+      botSpan.textContent = "[ERRO] " + botError;
     } else if (!fullReplyText.trim()) {
-      botSpan.innerHTML = "Desculpe, chefe. Não obtive resposta do núcleo neural.";
+      botSpan.textContent = "Desculpe, chefe. Não obtive resposta do núcleo neural.";
       window.setStatus("Sistema online.");
     } else {
       window.setStatus("Sistema online.");
@@ -982,9 +982,9 @@ async function sendCommandToFriday(command, isInitial = false) {
     stopStatusPolling();
     botMsgEl.classList.remove('typing');
     if (currentToolCard) { currentToolCard.classList.remove('loading'); currentToolCard = null; }
-    if (error.name === 'AbortError') { botSpan.innerHTML = "_[Cancelado pelo chefe]_"; }
+    if (error.name === 'AbortError') { botSpan.textContent = "_[Cancelado pelo chefe]_"; }
     else {
-      botSpan.innerHTML = "[ERRO] " + error.message;
+      botSpan.textContent = "[ERRO] " + error.message;
       window.setStatus("Erro de conexão.");
       window.fridayState = 'error';
       setTimeout(() => { window.fridayState = 'idle'; }, 2000);
@@ -1791,7 +1791,7 @@ async function fetchWorkEmails() {
     const data = await res.json();
 
     if (data.error) {
-      listEl.innerHTML = `<div class="work-empty" style="color:var(--red)">Erro: ${data.error}</div>`;
+      const errorItem = document.createElement("div"); errorItem.className = "work-empty"; errorItem.style.color = "var(--red)"; errorItem.textContent = "Erro: " + String(data.error); listEl.replaceChildren(errorItem);
       globalWorkEmails = []; // <-- GARANTE QUE É UMA LISTA VAZIA
       $('workUnreadCount').textContent = "0 não lidos";
       $('workPriorityCount').textContent = "0 prioritários";
@@ -1814,57 +1814,93 @@ async function fetchWorkEmails() {
 
 function renderWorkEmails() {
   const listEl = $('workEmailList');
-  
-  if (!Array.isArray(globalWorkEmails)) {
-      globalWorkEmails = [];
-  }
-  
-  let filtered = globalWorkEmails;
+  if (!Array.isArray(globalWorkEmails)) globalWorkEmails = [];
 
-  if (currentWorkFilter === 'unread') {
-      filtered = filtered.filter(e => e.is_unread);
-  } else if (currentWorkFilter === 'priority') {
-      filtered = filtered.filter(e => e.subject.includes('Urgente') || e.body.includes('urgente') || e.subject.includes('Ação'));
+  const emails = globalWorkEmails.filter(email => email && typeof email === "object");
+  const isPriority = email => {
+    const subject = String(email.subject || "");
+    const body = String(email.body || "");
+    return subject.includes("Urgente") || subject.includes("Ação") || body.toLowerCase().includes("urgente");
+  };
+
+  let filtered = emails;
+  if (currentWorkFilter === "unread") {
+    filtered = filtered.filter(email => Boolean(email.is_unread));
+  } else if (currentWorkFilter === "priority") {
+    filtered = filtered.filter(isPriority);
   }
 
   if (currentWorkSearch) {
-      const q = currentWorkSearch.toLowerCase();
-      filtered = filtered.filter(e => 
-          e.subject.toLowerCase().includes(q) || 
-          e.sender.toLowerCase().includes(q) || 
-          e.snippet.toLowerCase().includes(q)
-      );
+    const query = currentWorkSearch.toLowerCase();
+    filtered = filtered.filter(email =>
+      String(email.subject || "").toLowerCase().includes(query) ||
+      String(email.sender || "").toLowerCase().includes(query) ||
+      String(email.snippet || "").toLowerCase().includes(query)
+    );
   }
 
+  listEl.replaceChildren();
   if (filtered.length === 0) {
-    listEl.innerHTML = '<div class="work-empty">Nenhum e-mail encontrado com esses filtros.</div>';
+    const empty = document.createElement("div");
+    empty.className = "work-empty";
+    empty.textContent = "Nenhum e-mail encontrado com esses filtros.";
+    listEl.appendChild(empty);
     return;
   }
 
-  listEl.innerHTML = '';
   filtered.forEach(email => {
-    const item = document.createElement('div');
-    item.className = 'work-email-item';
-    if (email.is_unread) item.style.borderLeftColor = '#ff9f00'; 
+    const item = document.createElement("div");
+    item.className = "work-email-item";
+    if (email.is_unread) item.style.borderLeftColor = "#ff9f00";
 
-    item.innerHTML = `
-      <div class="work-email-header">
-        <span><b>De:</b> ${email.sender}</span>
-        <span>${email.date}</span>
-      </div>
-      <div class="work-email-subject">
-        ${email.is_unread ? '<span style="color:var(--orange); font-size:10px; margin-right:5px;">● NÃO LIDO</span>' : ''}
-        ${email.subject}
-      </div>
-      <div class="work-email-snippet">${email.snippet}</div>
-      <div class="work-email-footer">
-        <a href="${email.link}" target="_blank" class="work-email-link">Abrir no Gmail ↗</a>
-      </div>
-    `;
+    const header = document.createElement("div");
+    header.className = "work-email-header";
+    const sender = document.createElement("span");
+    sender.textContent = "De: " + String(email.sender || "Remetente desconhecido");
+    const date = document.createElement("span");
+    date.textContent = String(email.date || "");
+    header.append(sender, date);
+
+    const subject = document.createElement("div");
+    subject.className = "work-email-subject";
+    if (email.is_unread) {
+      const unread = document.createElement("span");
+      unread.style.color = "var(--orange)";
+      unread.style.fontSize = "10px";
+      unread.style.marginRight = "5px";
+      unread.textContent = "● NÃO LIDO";
+      subject.appendChild(unread);
+    }
+    subject.appendChild(document.createTextNode(String(email.subject || "(Sem assunto)")));
+
+    const snippet = document.createElement("div");
+    snippet.className = "work-email-snippet";
+    snippet.textContent = String(email.snippet || "");
+
+    const footer = document.createElement("div");
+    footer.className = "work-email-footer";
+    let safeLink = "";
+    try {
+      const parsed = new URL(String(email.link || ""), "https://mail.google.com");
+      if (parsed.protocol === "https:" && parsed.hostname === "mail.google.com") safeLink = parsed.href;
+    } catch (_) {}
+    if (safeLink) {
+      const link = document.createElement("a");
+      link.href = safeLink;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "work-email-link";
+      link.textContent = "Abrir no Gmail ↗";
+      footer.appendChild(link);
+    } else {
+      footer.textContent = "Link do e-mail indisponível.";
+    }
+
+    item.append(header, subject, snippet, footer);
     listEl.appendChild(item);
   });
 
-  $('workAISummary').textContent = `Bom dia, Chefe. Exibindo ${filtered.length} e-mails. Sugiro focar nos não lidos primeiro.`;
+  $('workAISummary').textContent = "Bom dia, Chefe. Exibindo " + filtered.length + " e-mails. Sugiro focar nos não lidos primeiro.";
 }
 
 document.querySelectorAll('.work-filter').forEach((btn, index) => {
