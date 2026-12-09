@@ -135,18 +135,30 @@ def _handler_find_free_slots(date_iso):
         except Exception: continue
 
     busy.sort(key=lambda x: x[0])
-    duration_minutes = 60
+    duration = timedelta(minutes=60)
     limit = 3
     slots = []
     current = work_start
 
-    for s, e in busy:
-        if s > current and (s - current).total_seconds() >= duration_minutes * 60:
+    for event_start, event_end in busy:
+        # Ignore events outside the working window and clip overlaps to it.
+        if event_end <= work_start or event_start >= work_end:
+            continue
+        event_start = max(event_start, work_start)
+        event_end = min(event_end, work_end)
+
+        # Offer consecutive one-hour starts inside each free interval.
+        while len(slots) < limit and current + duration <= event_start:
             slots.append(current)
-            if len(slots) >= limit: break
-        if e > current: current = e
+            current += duration
 
-    if len(slots) < limit and current < work_end and (work_end - current).total_seconds() >= duration_minutes * 60:
+        if event_end > current:
+            current = event_end
+        if len(slots) >= limit:
+            break
+
+    while len(slots) < limit and current + duration <= work_end:
         slots.append(current)
+        current += duration
 
-    return {"date": start_of_day.strftime("%Y-%m-%d"), "free_slots": [s.strftime("%H:%M") for s in slots[:limit]]}
+    return {"date": start_of_day.strftime("%Y-%m-%d"), "free_slots": [slot.strftime("%H:%M") for slot in slots]}

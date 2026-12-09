@@ -102,7 +102,7 @@ def test_find_free_slots_respects_busy_event_end(monkeypatch):
         "end": "2026-12-06T10:00:00-03:00",
     }])
     result = calendar_tools._handler_find_free_slots("2026-12-06")
-    assert result["free_slots"] == ["08:00", "10:00"]
+    assert result["free_slots"] == ["08:00", "10:00", "11:00"]
 
 
 def test_calendar_today_events_uses_brasilia_timezone(monkeypatch):
@@ -116,6 +116,12 @@ def test_calendar_today_events_uses_brasilia_timezone(monkeypatch):
     assert captured["time_min"].endswith("-03:00")
     assert captured["time_max"].endswith("-03:00")
     assert captured["max_results"] == 20
+
+
+def test_find_free_slots_returns_three_suggestions_when_day_is_free(monkeypatch):
+    configure_calendar(monkeypatch, events_query=lambda *args, **kwargs: [])
+    result = calendar_tools._handler_find_free_slots("2026-12-06")
+    assert result["free_slots"] == ["08:00", "09:00", "10:00"]
 
 
 def test_calendar_api_403_returns_permission_guidance():
