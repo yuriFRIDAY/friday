@@ -1,32 +1,43 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:15
     environment:
-      POSTGRES_USER: friday
-      POSTGRES_PASSWORD: friday_password
-      POSTGRES_DB: friday_db
+      POSTGRES_USER: ${POSTGRES_USER:-friday}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+      POSTGRES_DB: ${POSTGRES_DB:-friday_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"${POSTGRES_USER}\" -d \"${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
   web:
-    build: .
+    build:
+      context: .
+      dockerfile: dockerfile
     ports:
       - "10000:10000"
     environment:
-      - DATABASE_URL=postgresql://friday:friday_password@db:5432/friday_db
-      - GROQ_API_KEY=sua_chave_groq_aqui
-      - FRIDAY_PASSWORD=senha123
-      - SMTP_SERVER=smtp.gmail.com
-      - SMTP_PORT=587
-      - SMTP_USER=seu_email@gmail.com
-      - SMTP_PASSWORD=sua_senha_app
-      - ELEVENLABS_API_KEY=sua_chave_elevenlabs
+      DATABASE_URL: postgresql://${POSTGRES_USER:-friday}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@db:5432/${POSTGRES_DB:-friday_db}
+      DATA_DIR: /data
+      FRIDAY_PASSWORD: ${FRIDAY_PASSWORD:?Defina FRIDAY_PASSWORD no arquivo .env}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      SMTP_SERVER: ${SMTP_SERVER:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+    volumes:
+      - friday_data:/data
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:
+  friday_data:

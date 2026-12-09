@@ -32,6 +32,12 @@ def test_permissions_deny_guest_tool_access():
     assert not manager.has_permission("guest", "critical_operations")
 
 
+def test_execute_tool_uses_guest_when_role_is_omitted():
+    result = execute_tool("list_tasks", {}, confirmed=True)
+    assert result["ok"] is False
+    assert "permissão" in result["error"].lower()
+
+
 def test_owner_has_explicit_critical_permission():
     manager = PermissionManager()
     assert manager.has_permission("owner", "use_tools")

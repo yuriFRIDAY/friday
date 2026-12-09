@@ -96,6 +96,15 @@ def test_calendar_event_query_includes_event_end(monkeypatch):
     assert events[0]["end"] == "2026-12-06T10:00:00-03:00"
 
 
+def test_find_free_slots_respects_busy_event_end(monkeypatch):
+    configure_calendar(monkeypatch, events_query=lambda *args, **kwargs: [{
+        "start": "2026-12-06T09:00:00-03:00",
+        "end": "2026-12-06T10:00:00-03:00",
+    }])
+    result = calendar_tools._handler_find_free_slots("2026-12-06")
+    assert result["free_slots"] == ["08:00", "10:00", "11:00"]
+
+
 def test_calendar_api_403_returns_permission_guidance():
     error = HTTPError(
         "https://www.googleapis.com/calendar/v3/calendars/primary/events",

@@ -62,6 +62,39 @@ def test_execute_tool_propagates_handler_error():
 
 
 # ---------- health ----------
+def test_execute_tool_defaults_to_guest():
+    result = execute_tool("list_tasks", {}, confirmed=True)
+    assert result["ok"] is False
+    assert "permissão" in result["error"].lower()
+
+
+def test_audit_tool_redacts_arguments_and_error_text(tmp_path, monkeypatch):
+    import sqlite3
+
+    db_path = tmp_path / "audit.sqlite3"
+    def connect():
+        conn = sqlite3.connect(db_path)
+        conn.execute("CREATE TABLE IF NOT EXISTS tool_audit (id INTEGER PRIMARY KEY, ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP, tool TEXT, args_summary TEXT, ok BOOLEAN, error TEXT)")
+        conn.commit()
+        return conn
+
+    monkeypatch.setattr(friday_main, "DATABASE_URL", "")
+    monkeypatch.setattr(friday_main, "get_db", connect)
+    friday_main._audit_tool(
+        "send_email",
+        {"to_email": "private@example.com", "body": "conteúdo confidencial"},
+        False,
+        "erro com dado privado",
+    )
+
+    conn = sqlite3.connect(db_path)
+    row = conn.execute("SELECT args_summary, error FROM tool_audit").fetchone()
+    conn.close()
+    assert "private@example.com" not in row[0]
+    assert "conteúdo confidencial" not in row[0]
+    assert row[1] == "tool_failed"
+
+
 def test_health_endpoint_structure():
     r = client.get("/health")
     assert r.status_code in (200, 503)
