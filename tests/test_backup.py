@@ -70,3 +70,34 @@ def test_postgres_backup_fails_clearly_when_pg_dump_is_missing(tmp_path, monkeyp
 
     assert backup.main() == 1
     assert not (tmp_path / "backups").exists()
+
+
+def test_postgres_backup_uses_pg_dump_without_exposing_password(tmp_path, monkeypatch):
+    calls = {}
+    monkeypatch.setenv("DATABASE_URL", "postgresql://friday:p%40ss@db.example:5432/friday_db?sslmode=require")
+    monkeypatch.setattr(backup, "BACKUP_DIR", str(tmp_path / "backups"))
+    monkeypatch.setattr(backup, "KEEP", 7)
+    monkeypatch.setattr(backup.shutil, "which", lambda name: "/usr/bin/pg_dump")
+
+    def fake_run(command, **kwargs):
+        calls["command"] = command
+        calls["env"] = kwargs["env"]
+        with open(command[-1], "wb") as output:
+            output.write(b"postgres dump")
+
+    monkeypatch.setattr(backup.subprocess, "run", fake_run)
+
+    assert backup.main() == 0
+    assert calls["env"]["PGPASSWORD"] == "p@ss"
+    assert calls["env"]["PGSSLMODE"] == "require"
+    assert "p@ss" not in " ".join(calls["command"])
+    assert list((tmp_path / "backups").glob("friday_*.dump"))
+
+
+def test_postgres_backup_fails_clearly_when_pg_dump_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://friday:secret@db.example:5432/friday_db")
+    monkeypatch.setattr(backup, "BACKUP_DIR", str(tmp_path / "backups"))
+    monkeypatch.setattr(backup.shutil, "which", lambda name: None)
+
+    assert backup.main() == 1
+    assert not (tmp_path / "backups").exists()

@@ -13,7 +13,7 @@ Para restaurar um backup SQLite:
 
 ## PostgreSQL
 
-Quando `DATABASE_URL` aponta para PostgreSQL, o script usa `pg_dump` em formato custom (`.dump`). O cliente PostgreSQL precisa estar instalado; o Dockerfile inclui `postgresql-client` e o ambiente Render recebe o pacote por `apt.txt`. A senha é passada ao processo pelo ambiente `PGPASSWORD`, não pela linha de comando.
+Quando `DATABASE_URL` aponta para PostgreSQL, o script usa `pg_dump` em formato custom (`.dump`). O cliente PostgreSQL precisa estar instalado; o Dockerfile instala `postgresql-client`, e os runtimes nativos do Render já incluem esse utilitário. A senha é passada ao processo pelo ambiente `PGPASSWORD`, não pela linha de comando.
 
 Para restaurar um dump PostgreSQL, faça primeiro um backup do banco atual e execute a restauração em uma janela de manutenção:
 
