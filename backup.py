@@ -21,10 +21,35 @@ from urllib.parse import parse_qs, unquote, urlparse
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("friday.backup")
 
-DATA_DIR = os.getenv("DATA_DIR", "/data" if os.path.exists("/data") and os.access("/data", os.W_OK) else ".")
-DB_FILE = os.path.join(DATA_DIR, "friday.db")
+from pathlib import Path
+
+REPO_DIR = str(Path(__file__).resolve().parent)
+DATA_DIR = os.getenv("DATA_DIR", "/data" if os.path.exists("/data") and os.access("/data", os.W_OK) else REPO_DIR)
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")
 KEEP = int(os.getenv("BACKUP_KEEP", "7"))
+
+
+def _resolve_sqlite_db_file(data_dir, repo_dir, explicit=None):
+    if explicit:
+        return str(Path(explicit).expanduser().resolve())
+
+    data_path = Path(data_dir).expanduser().resolve()
+    repo_path = Path(repo_dir).expanduser().resolve()
+    candidates = []
+    for candidate in (repo_path / "friday.db", data_path / "friday.db"):
+        resolved = candidate.resolve()
+        if resolved.exists() and resolved not in candidates:
+            candidates.append(resolved)
+
+    if len(candidates) > 1:
+        return None
+    if candidates:
+        return str(candidates[0])
+    return str(data_path / "friday.db")
+
+
+DB_FILE = _resolve_sqlite_db_file(DATA_DIR, REPO_DIR, os.getenv("FRIDAY_DB_PATH", "").strip())
+
 
 
 def _timestamp():
@@ -47,6 +72,11 @@ def _rotate_backups(prefix, extension):
 
 
 def _backup_sqlite():
+    if not DB_FILE:
+        logger.error(
+            "Foram encontrados dois bancos SQLite. Defina FRIDAY_DB_PATH após identificar qual contém os dados atuais."
+        )
+        return 1
     if not os.path.exists(DB_FILE):
         logger.error("Banco SQLite não encontrado: %s", DB_FILE)
         return 1

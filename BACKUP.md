@@ -11,6 +11,8 @@ Para restaurar um backup SQLite:
 3. Copie o arquivo de backup escolhido para o caminho configurado como `DB_PATH` (normalmente `$DATA_DIR/friday.db`).
 4. Reinicie a aplicação e valide login, histórico, memória e tarefas.
 
+Se houver simultaneamente `./friday.db` e `$DATA_DIR/friday.db`, a aplicação e o backup recusam escolher automaticamente. Identifique qual banco contém os dados atuais e defina `FRIDAY_DB_PATH` com esse caminho antes de atualizar.
+
 ## PostgreSQL
 
 Quando `DATABASE_URL` aponta para PostgreSQL, o script usa `pg_dump` em formato custom (`.dump`). O cliente PostgreSQL precisa estar instalado; o Dockerfile instala `postgresql-client`, e os runtimes nativos do Render já incluem esse utilitário. A senha é passada ao processo pelo ambiente `PGPASSWORD`, não pela linha de comando.

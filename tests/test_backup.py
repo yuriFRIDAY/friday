@@ -101,3 +101,25 @@ def test_postgres_backup_fails_clearly_when_pg_dump_is_missing(tmp_path, monkeyp
 
     assert backup.main() == 1
     assert not (tmp_path / "backups").exists()
+
+
+def test_sqlite_database_path_refuses_ambiguous_files(tmp_path):
+    repository_dir = tmp_path / "repository"
+    data_dir = tmp_path / "persistent"
+    repository_dir.mkdir()
+    data_dir.mkdir()
+    (repository_dir / "friday.db").write_bytes(b"legacy")
+    (data_dir / "friday.db").write_bytes(b"persistent")
+
+    assert backup._resolve_sqlite_db_file(data_dir, repository_dir) is None
+    assert backup._resolve_sqlite_db_file(data_dir, repository_dir, str(data_dir / "friday.db")) == str(data_dir / "friday.db")
+
+
+def test_sqlite_database_path_uses_only_existing_candidate(tmp_path):
+    repository_dir = tmp_path / "repository"
+    data_dir = tmp_path / "persistent"
+    repository_dir.mkdir()
+    data_dir.mkdir()
+    (data_dir / "friday.db").write_bytes(b"persistent")
+
+    assert backup._resolve_sqlite_db_file(data_dir, repository_dir) == str(data_dir / "friday.db")
