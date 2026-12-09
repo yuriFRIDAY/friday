@@ -48,6 +48,7 @@ def test_execute_tool_requires_confirmation():
     r = execute_tool(
         "send_email",
         {"to_email": "x@y.com", "subject": "s", "body": "b"},
+        user_role="owner",
         confirmed=False,
     )
     assert r["ok"] is False
@@ -55,7 +56,7 @@ def test_execute_tool_requires_confirmation():
 
 def test_execute_tool_propagates_handler_error():
     # URL interna → handler retorna {"error": ...} → execute_tool deve propagar
-    r = execute_tool("read_webpage", {"url": "http://localhost/"}, confirmed=True)
+    r = execute_tool("read_webpage", {"url": "http://localhost/"}, user_role="owner", confirmed=True)
     assert r["ok"] is False
     assert r["error"]
 

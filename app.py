@@ -202,11 +202,14 @@ def _prune_old_data():
 def _audit_tool(tool_name, args, ok, error=None):
     try:
         conn = get_db(); cur = conn.cursor()
-        summary = json.dumps({k: str(v)[:100] for k, v in (args or {}).items()}, ensure_ascii=False)[:500]
+        # Tool arguments and error messages can contain private user data.
+        # Keep only non-sensitive operational metadata in the audit table.
+        summary = json.dumps({"arguments_redacted": True, "argument_count": len(args or {})})
+        safe_error = "tool_failed" if error else None
         if DATABASE_URL:
-            cur.execute("INSERT INTO tool_audit (tool, args_summary, ok, error) VALUES (%s, %s, %s, %s)", (tool_name, summary, bool(ok), (error or "")[:500] or None))
+            cur.execute("INSERT INTO tool_audit (tool, args_summary, ok, error) VALUES (%s, %s, %s, %s)", (tool_name, summary, bool(ok), safe_error))
         else:
-            cur.execute("INSERT INTO tool_audit (tool, args_summary, ok, error) VALUES (?, ?, ?, ?)", (tool_name, summary, 1 if ok else 0, (error or "")[:500] or None))
+            cur.execute("INSERT INTO tool_audit (tool, args_summary, ok, error) VALUES (?, ?, ?, ?)", (tool_name, summary, 1 if ok else 0, safe_error))
         conn.commit(); cur.close(); conn.close()
     except Exception: pass
 
@@ -397,10 +400,13 @@ def _calendar_events_query(access_token, time_min=None, time_max=None, max_resul
             
         start_str = start_dict.get("dateTime") or start_dict.get("date") or ""
         
+        end_dict = item.get("end") or {}
+        end_str = end_dict.get("dateTime") or end_dict.get("date") or ""
         events.append({
-            "id": item.get("id", ""), 
-            "summary": summary, 
-            "start": start_str, 
+            "id": item.get("id", ""),
+            "summary": summary,
+            "start": start_str,
+            "end": end_str,
             "hangoutLink": item.get("hangoutLink", "")
         })
         
@@ -668,7 +674,9 @@ async def login(data: LoginData, response: Response, request: Request):
     try:
         client_ip = request.client.host if request.client else "0.0.0.0"
         if not auth.authenticate(data.password, client_key=client_ip): raise HTTPException(401, "Senha incorreta.")
-        token = SESSION_STORE.create()
+        # The current password-based login authenticates the FRIDAY owner.
+        # Store that role explicitly; tool execution must never infer it.
+        token = SESSION_STORE.create(role="owner")
         secure_cookie = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
         response.set_cookie(key="friday_session", value=token, httponly=True, secure=secure_cookie, samesite="lax", max_age=1800, path="/")
         return {"ok": True}
@@ -880,7 +888,11 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
                         yield f"data: {json.dumps({'tool': tc_data['name']})}\n\n"
                         last_emit_ts = time.time()
 
-                        exec_res = execute_tool(tc_data["name"], args, session=session, confirmed=False)
+                        exec_res = execute_tool(
+                            tc_data["name"], args,
+                            user_role=getattr(session, "role", "guest"),
+                            session=session, confirmed=False,
+                        )
 
                         if not exec_res.get("ok"):
                             err_msg = exec_res.get("error", "Erro desconhecido na ferramenta")

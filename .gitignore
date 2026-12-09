@@ -47,3 +47,16 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# FRIDAY runtime data and credentials (never commit operational state)
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+.friday_oauth_states.json
+.friday_google_tokens.json
+.friday_work_tokens.json
+backups/
+*.log

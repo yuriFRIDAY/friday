@@ -76,6 +76,26 @@ def test_calendar_list_does_not_turn_api_failure_into_empty_agenda(monkeypatch):
     assert "error" in result
 
 
+def test_calendar_event_query_includes_event_end(monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self):
+            return json.dumps({"items": [{
+                "id": "event-1", "summary": "Compromisso",
+                "start": {"dateTime": "2026-12-06T09:00:00-03:00"},
+                "end": {"dateTime": "2026-12-06T10:00:00-03:00"},
+            }]}).encode()
+
+    monkeypatch.setattr(friday_app, "urlopen", lambda *args, **kwargs: FakeResponse())
+    events = friday_app._calendar_events_query("test-token")
+
+    assert events[0]["start"] == "2026-12-06T09:00:00-03:00"
+    assert events[0]["end"] == "2026-12-06T10:00:00-03:00"
+
+
 def test_calendar_api_403_returns_permission_guidance():
     error = HTTPError(
         "https://www.googleapis.com/calendar/v3/calendars/primary/events",

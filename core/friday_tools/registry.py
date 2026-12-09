@@ -97,7 +97,7 @@ TOOL_REGISTRY = {
 def public_tool_specs():
     return {name: {k: v for k, v in spec.items() if k != "handler"} for name, spec in TOOL_REGISTRY.items()}
 
-def execute_tool(tool_name, arguments, user_role="owner", session=None, confirmed=False):
+def execute_tool(tool_name, arguments, user_role="guest", session=None, confirmed=False):
     tool = TOOL_REGISTRY.get(tool_name)
     if not tool:
         return {"ok": False, "error": "Ferramenta não encontrada."}
