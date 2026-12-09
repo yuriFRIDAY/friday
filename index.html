@@ -396,6 +396,52 @@ input:checked + .slider:before{transform:translateX(18px);background:var(--cyan)
 .work-email-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; }
 .work-email-link { color: var(--orange); text-decoration: none; font-family: var(--font-mono); font-size: 10px; font-weight: bold; }
 .work-email-link:hover { text-decoration: underline; }
+
+/* PROJECT MANAGER */
+.pm-overlay{position:fixed;inset:0;z-index:16000;background:rgba(2,8,16,.98);color:var(--text-bright);display:flex;flex-direction:column;font-family:var(--font-tech)}
+.pm-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line);background:rgba(0,10,20,.95)}
+.pm-brand{font-family:var(--font-title);font-size:16px;font-weight:700;letter-spacing:.18em;color:#fff}
+.pm-header-actions{display:flex;gap:8px;align-items:center}
+.pm-layout{display:grid;grid-template-columns:310px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
+.pm-sidebar{padding:18px;border-right:1px solid var(--line);background:rgba(0,8,16,.75);overflow-y:auto}
+.pm-main{padding:20px;overflow-y:auto;min-width:0}
+.pm-section-title,.pm-task-title{font-family:var(--font-mono);font-size:10px;letter-spacing:.18em;color:var(--cyan-2);text-transform:uppercase;margin:0 0 12px}
+.pm-check{display:flex;gap:8px;align-items:center;color:var(--text-mid);font:10px var(--font-mono);margin:0 0 12px}
+.pm-check input{accent-color:var(--cyan)}
+.pm-form{display:grid;gap:8px;padding:12px;margin-bottom:16px;border:1px solid var(--line);background:rgba(0,229,255,.035)}
+.pm-form input,.pm-form textarea,.pm-form select{width:100%;min-width:0;padding:9px 10px;background:rgba(0,5,12,.8);border:1px solid rgba(0,229,255,.2);color:var(--text-bright);font:11px var(--font-mono);border-radius:3px}
+.pm-form textarea{min-height:64px;resize:vertical}
+.pm-project-list{display:flex;flex-direction:column;gap:7px}
+.pm-project-item{display:flex;flex-direction:column;gap:5px;width:100%;padding:11px;text-align:left;background:rgba(255,255,255,.025);border:1px solid rgba(0,229,255,.12);color:var(--text);cursor:pointer}
+.pm-project-item:hover,.pm-project-item.active{border-color:var(--cyan);background:rgba(0,229,255,.08)}
+.pm-project-item strong{font-size:12px;color:var(--text-bright);font-weight:600;overflow-wrap:anywhere}
+.pm-project-item span{font:9px var(--font-mono);color:var(--text-dim);letter-spacing:.08em}
+.pm-feedback{min-height:18px;margin:0 0 12px;color:var(--cyan-2);font:10px var(--font-mono)}
+.pm-feedback.error{color:var(--red)}
+.pm-overview{padding:16px;border:1px solid var(--line);background:rgba(0,229,255,.035);margin-bottom:16px}
+.pm-overview h2{font:600 18px var(--font-title);color:#fff;margin:0 0 6px}
+.pm-overview p{font:11px var(--font-mono);color:var(--text-mid);margin:0}
+.pm-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.pm-metric{padding:12px;border:1px solid rgba(0,229,255,.15);background:rgba(0,10,20,.65);min-width:0}
+.pm-metric strong{display:block;font:700 22px var(--font-title);color:#fff}
+.pm-metric span{display:block;margin-top:4px;font:9px var(--font-mono);color:var(--text-mid);letter-spacing:.08em;text-transform:uppercase}
+.pm-insights{padding:14px;border:1px solid rgba(0,229,255,.16);background:rgba(0,229,255,.025);margin-bottom:16px}
+.pm-insights-list{display:grid;gap:8px}
+.pm-insight-item{padding:10px;border-left:2px solid var(--orange);background:rgba(255,255,255,.025)}
+.pm-insight-item strong{display:block;font-size:12px;color:var(--text-bright)}
+.pm-insight-item span{display:block;margin-top:4px;font:10px var(--font-mono);color:var(--text-mid);line-height:1.5}
+.pm-task-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.pm-task-list{display:grid;gap:9px}
+.pm-task-card{padding:13px;border:1px solid rgba(0,229,255,.14);background:rgba(255,255,255,.025)}
+.pm-task-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.pm-task-top strong{font-size:13px;color:#fff;overflow-wrap:anywhere}
+.pm-task-priority{font:9px var(--font-mono);color:var(--orange);text-transform:uppercase;white-space:nowrap}
+.pm-task-description{margin:8px 0;color:var(--text-mid);font-size:11px;line-height:1.5;white-space:pre-wrap}
+.pm-task-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px;color:var(--text-dim);font:9px var(--font-mono)}
+.pm-task-status{padding:6px 8px;background:rgba(0,5,12,.8);border:1px solid rgba(0,229,255,.2);color:var(--text-bright);font:10px var(--font-mono)}
+.pm-empty{padding:22px;text-align:center;color:var(--text-dim);font:11px var(--font-mono);border:1px dashed rgba(0,229,255,.18)}
+@media(max-width:850px){.pm-layout{grid-template-columns:260px minmax(0,1fr)}.pm-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.pm-header{padding:12px;align-items:flex-start}.pm-brand{font-size:12px}.pm-layout{grid-template-columns:1fr;grid-template-rows:minmax(150px,34vh) minmax(0,1fr)}.pm-sidebar{border-right:0;border-bottom:1px solid var(--line);padding:12px}.pm-main{padding:12px}.pm-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-header-actions{flex-direction:column;align-items:stretch}.pm-header-actions .hud-btn{font-size:9px;padding:6px 9px}}
 </style>
 </head>
 <body data-state="idle">
@@ -616,6 +662,7 @@ input:checked + .slider:before{transform:translateX(18px);background:var(--cyan)
       
       <!-- NOVO BOTÃO WORK MODE -->
       <button id="openWorkModeBtn" class="hud-btn primary" type="button" style="width:100%; margin-top: 10px; background: linear-gradient(135deg, #ff9f00, #ff5e00); border-color: #ff9f00; box-shadow: 0 0 15px rgba(255, 159, 0, 0.4);">💼 WORK MODE</button>
+      <button id="openProjectManagerBtn" class="hud-btn" type="button" style="width:100%; margin-top: 10px;">📋 PROJECT MANAGER</button>
       
       <div class="hud-widget status-widget">
         <div class="widget-section-label">STATUS</div>
@@ -684,6 +731,59 @@ input:checked + .slider:before{transform:translateX(18px);background:var(--cyan)
         <!-- E-mails serão inseridos aqui via JS -->
         <div class="work-empty">Conecte sua conta corporativa para visualizar os e-mails.</div>
       </div>
+    </main>
+  </div>
+</div>
+
+<div id="projectManagerOverlay" class="pm-overlay hidden" aria-label="FRIDAY Project Manager">
+  <header class="pm-header">
+    <div class="pm-brand">FRIDAY // PROJECT MANAGER</div>
+    <div class="pm-header-actions">
+      <button id="pmRefreshBtn" class="hud-btn sm" type="button">↻ ATUALIZAR</button>
+      <button id="closeProjectManagerBtn" class="hud-btn danger sm" type="button">✕ RETORNAR</button>
+    </div>
+  </header>
+  <div class="pm-layout">
+    <aside class="pm-sidebar">
+      <h2 class="pm-section-title">Projetos</h2>
+      <label class="pm-check"><input id="pmShowArchived" type="checkbox"> Incluir arquivados</label>
+      <form id="pmProjectForm" class="pm-form">
+        <input id="pmProjectName" type="text" maxlength="160" placeholder="Nome do projeto" required>
+        <textarea id="pmProjectDescription" maxlength="4000" placeholder="Descrição (opcional)"></textarea>
+        <button class="hud-btn primary" type="submit">＋ CRIAR PROJETO</button>
+      </form>
+      <div id="pmProjectList" class="pm-project-list"><div class="pm-empty">Carregando projetos...</div></div>
+    </aside>
+    <main class="pm-main">
+      <p id="pmFeedback" class="pm-feedback" role="status" aria-live="polite"></p>
+      <section id="pmOverview" class="pm-overview">
+        <h2>Selecione um projeto</h2>
+        <p>Seus projetos, tarefas e recomendações serão exibidos aqui.</p>
+      </section>
+      <section id="pmInsights" class="pm-insights">
+        <h3 class="pm-section-title">Project Intelligence</h3>
+        <div id="pmMetrics" class="pm-metrics"></div>
+        <div id="pmRecommendations" class="pm-insights-list"><div class="pm-empty">Aguardando análise.</div></div>
+      </section>
+      <section class="pm-tasks-section">
+        <div class="pm-task-head">
+          <h3 id="pmTaskHeading" class="pm-task-title">Tarefas</h3>
+          <button id="pmArchiveProjectBtn" class="hud-btn sm" type="button" disabled>ARQUIVAR</button>
+        </div>
+        <form id="pmTaskForm" class="pm-form hidden">
+          <input id="pmTaskTitle" type="text" maxlength="200" placeholder="Título da tarefa" required>
+          <textarea id="pmTaskDescription" maxlength="4000" placeholder="Descrição (opcional)"></textarea>
+          <select id="pmTaskPriority">
+            <option value="low">Baixa prioridade</option>
+            <option value="medium" selected>Prioridade média</option>
+            <option value="high">Alta prioridade</option>
+            <option value="urgent">Urgente</option>
+          </select>
+          <input id="pmTaskDueDate" type="date">
+          <button class="hud-btn primary" type="submit">＋ ADICIONAR TAREFA</button>
+        </form>
+        <div id="pmTaskList" class="pm-task-list"><div class="pm-empty">Selecione um projeto para visualizar as tarefas.</div></div>
+      </section>
     </main>
   </div>
 </div>
@@ -799,6 +899,7 @@ input:checked + .slider:before{transform:translateX(18px);background:var(--cyan)
 
 <script src="/reactor.js"></script>
 <script src="/app.js"></script>
+<script src="/project-manager.js"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

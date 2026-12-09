@@ -557,6 +557,11 @@ async def serve_app_js():
     try: return FileResponse(os.path.join(BASE_DIR, "app.js"), media_type="application/javascript")
     except Exception: return Response(status_code=404)
 
+@app.get("/project-manager.js")
+async def serve_project_manager_js():
+    try: return FileResponse(os.path.join(BASE_DIR, "project-manager.js"), media_type="application/javascript")
+    except Exception: return Response(status_code=404)
+
 @app.get("/reactor.js")
 async def serve_reactor_js():
     try: return FileResponse(os.path.join(BASE_DIR, "reactor.js"), media_type="application/javascript")
