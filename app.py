@@ -44,8 +44,10 @@ from core.database import DATABASE_URL, DB_PATH, get_db
 from core.friday_tools.utils import _get_tz
 from core.project_manager import ProjectManager, ProjectManagerError
 from core.project_intelligence import ProjectIntelligence
+from core.permissions import PermissionManager
 
 project_manager = ProjectManager()
+project_permissions = PermissionManager()
 
 logger = logging.getLogger("friday.main")
 if not logger.handlers:
@@ -1057,14 +1059,24 @@ async def chat_endpoint(data: ChatData, friday_session: Optional[str] = Cookie(N
 def _pm_error(exc):
     return JSONResponse(status_code=400, content={"error": str(exc)})
 
+
+def _require_project_permission(session_token, permission):
+    session = SESSION_STORE.get(session_token)
+    if not session:
+        raise HTTPException(401)
+    role = session.get("role", "guest") if isinstance(session, dict) else getattr(session, "role", "guest")
+    if not project_permissions.has_permission(role, permission):
+        raise HTTPException(403, "Permissão insuficiente para acessar o Project Manager.")
+    return session
+
 @app.get("/api/projects")
 async def pm_list_projects(friday_session: Optional[str] = Cookie(None), include_archived: bool = False):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "read_projects")
     return {"projects": project_manager.list_projects(include_archived=include_archived)}
 
 @app.post("/api/projects")
 async def pm_create_project(data: ProjectCreate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         return {"project": project_manager.create_project(data.name, data.description)}
     except ProjectManagerError as exc:
@@ -1072,7 +1084,7 @@ async def pm_create_project(data: ProjectCreate, friday_session: Optional[str] =
 
 @app.patch("/api/projects/{project_id}")
 async def pm_update_project(project_id: int, data: ProjectUpdate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         changes = data.dict(exclude_unset=True, exclude_none=True)
         return {"project": project_manager.update_project(project_id, **changes)}
@@ -1081,14 +1093,14 @@ async def pm_update_project(project_id: int, data: ProjectUpdate, friday_session
 
 @app.delete("/api/projects/{project_id}")
 async def pm_delete_project(project_id: int, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     if not project_manager.delete_project(project_id):
         raise HTTPException(404, "Projeto não encontrado.")
     return {"ok": True}
 
 @app.get("/api/projects/{project_id}/tasks")
 async def pm_list_tasks(project_id: int, status: Optional[str] = None, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "read_projects")
     try:
         return {"tasks": project_manager.list_tasks(project_id, status=status)}
     except ProjectManagerError as exc:
@@ -1096,7 +1108,7 @@ async def pm_list_tasks(project_id: int, status: Optional[str] = None, friday_se
 
 @app.post("/api/projects/{project_id}/tasks")
 async def pm_create_task(project_id: int, data: TaskCreate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         task = project_manager.create_task(project_id, data.title, data.description, data.priority, data.due_date)
         return {"task": task}
@@ -1105,7 +1117,7 @@ async def pm_create_task(project_id: int, data: TaskCreate, friday_session: Opti
 
 @app.patch("/api/tasks/{task_id}")
 async def pm_update_task(task_id: int, data: TaskUpdate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         changes = data.dict(exclude_unset=True, exclude_none=True)
         return {"task": project_manager.update_task(task_id, **changes)}
@@ -1114,7 +1126,7 @@ async def pm_update_task(task_id: int, data: TaskUpdate, friday_session: Optiona
 
 @app.post("/api/tasks/{task_id}/dependencies")
 async def pm_add_dependency(task_id: int, data: DependencyCreate, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     try:
         return {"task": project_manager.add_dependency(task_id, data.depends_on_task_id)}
     except ProjectManagerError as exc:
@@ -1122,14 +1134,13 @@ async def pm_add_dependency(task_id: int, data: DependencyCreate, friday_session
 
 @app.delete("/api/tasks/{task_id}/dependencies/{depends_on_task_id}")
 async def pm_remove_dependency(task_id: int, depends_on_task_id: int, friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session): raise HTTPException(401)
+    _require_project_permission(friday_session, "manage_projects")
     return {"ok": project_manager.remove_dependency(task_id, depends_on_task_id)}
 
 
 @app.get("/api/project-intelligence")
 async def pm_project_intelligence(friday_session: Optional[str] = Cookie(None)):
-    if not SESSION_STORE.get(friday_session):
-        raise HTTPException(401)
+    _require_project_permission(friday_session, "read_projects")
     try:
         return ProjectIntelligence(project_manager).analyze()
     except ProjectManagerError as exc:

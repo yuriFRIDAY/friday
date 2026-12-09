@@ -8,7 +8,8 @@ class PermissionManager:
 
             "user": [
                 "converse",
-                "read_memory"
+                "read_memory",
+                "read_projects"
             ],
 
             "owner": [
@@ -17,6 +18,8 @@ class PermissionManager:
                 "write_memory",
                 "use_tools",
                 "configure",
+                "read_projects",
+                "manage_projects",
                 "critical_operations"
             ],
 

@@ -38,6 +38,15 @@ def test_execute_tool_uses_guest_when_role_is_omitted():
     assert "permissão" in result["error"].lower()
 
 
+def test_project_permissions_are_role_scoped():
+    manager = PermissionManager()
+    assert manager.has_permission("owner", "read_projects")
+    assert manager.has_permission("owner", "manage_projects")
+    assert manager.has_permission("user", "read_projects")
+    assert not manager.has_permission("user", "manage_projects")
+    assert not manager.has_permission("guest", "read_projects")
+
+
 def test_owner_has_explicit_critical_permission():
     manager = PermissionManager()
     assert manager.has_permission("owner", "use_tools")
